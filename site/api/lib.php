@@ -119,6 +119,26 @@ const ARTICLES_TABLE = "CREATE TABLE IF NOT EXISTS articles (
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
 
+const PARTNER_LOGOS_TABLE = "CREATE TABLE IF NOT EXISTS partner_logos (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            name VARCHAR(160) NOT NULL,
+            link VARCHAR(500) NULL,
+            logo VARCHAR(255) NULL,
+            type VARCHAR(20) NOT NULL DEFAULT '',
+            sort INT NOT NULL DEFAULT 0,
+            visible TINYINT(1) NOT NULL DEFAULT 1,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
+
+/* Partner types, the same as the categories listed on the Partners page */
+const PARTNER_TYPES = [
+    'medical' => 'Медицински',
+    'edu' => 'Образователен',
+    'brand' => 'Бранд',
+    'media' => 'Медиен',
+    'corp' => 'Корпоративен',
+];
+
 const FAQ_TABLE = "CREATE TABLE IF NOT EXISTS faq (
             id INT AUTO_INCREMENT PRIMARY KEY,
             question VARCHAR(300) NOT NULL,
@@ -187,6 +207,15 @@ function ensure_articles_table(): void
     static $done = false;
     if (!$done) {
         db()->exec(ARTICLES_TABLE);
+        $done = true;
+    }
+}
+
+function ensure_partner_logos_table(): void
+{
+    static $done = false;
+    if (!$done) {
+        db()->exec(PARTNER_LOGOS_TABLE);
         $done = true;
     }
 }
@@ -265,6 +294,7 @@ function schema(): array
         TEAM_TABLE,
         ARTICLES_TABLE,
         FAQ_TABLE,
+        PARTNER_LOGOS_TABLE,
         ROUTINE_TABLE,
         "CREATE TABLE IF NOT EXISTS settings (
             name VARCHAR(60) PRIMARY KEY,

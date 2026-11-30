@@ -34,6 +34,15 @@ try {
             ensure_articles_table();
             json_out($pdo->query("SELECT title, description, image, link FROM articles WHERE visible = 1 ORDER BY created_at DESC, id DESC")->fetchAll());
 
+        case 'partner_logos':
+            ensure_partner_logos_table();
+            json_out(array_map(fn ($row) => [
+                'name' => $row['name'],
+                'link' => $row['link'],
+                'logo' => $row['logo'],
+                'type' => PARTNER_TYPES[$row['type']] ?? '',
+            ], $pdo->query("SELECT name, link, logo, type FROM partner_logos WHERE visible = 1 ORDER BY sort, id")->fetchAll()));
+
         case 'faq':
             ensure_faq_table();
             json_out($pdo->query("SELECT question, answer FROM faq WHERE visible = 1 ORDER BY sort, id")->fetchAll());

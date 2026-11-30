@@ -401,3 +401,17 @@ input[type="checkbox"]:indeterminate { border-color: var(--plum); background: va
 @media (max-width: 560px) {
     .btn { white-space: normal; text-align: center; padding-block: 8px; max-width: 100%; }
 }
+
+/* Partner logos */
+.logo-row { grid-template-columns: 110px 1fr auto; align-items: center; }
+.logo-thumb, .logo-current img { width: 110px; height: 64px; border-radius: 12px; background: #fff; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.logo-thumb img { max-width: calc(100% - 12px); max-height: calc(100% - 12px); width: auto; height: auto; }
+.logo-current img { object-fit: contain; padding: 6px; }
+.logo-thumb span { font: 900 1.6rem 'Nunito', system-ui, sans-serif; color: var(--plum); }
+.logo-current { display: grid; gap: 8px; justify-items: start; }
+@media (max-width: 700px) { .logo-row { grid-template-columns: 1fr; } }
+
+/* Switch between the two parts of one menu item (Партньори) */
+.section-switch { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 18px; border-radius: 999px; background: var(--plum-100); flex-wrap: wrap; }
+.section-switch a { padding: 8px 16px; border-radius: 999px; color: var(--plum); text-decoration: none; font-weight: 700; }
+.section-switch a[aria-current="page"] { background: #fff; color: var(--ink); box-shadow: 0 1px 4px rgba(44, 16, 78, .12); }

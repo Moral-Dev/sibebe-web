@@ -541,6 +541,29 @@ async function enableEventLinks() {
     }
 }
 
+/* ---------- Partner logos (Партньори) ---------- */
+async function loadPartnerLogos() {
+    const section = document.querySelector('[data-partner-logos-section]');
+    if (!section) return;
+    try {
+        const partners = (await fetchContent('partner_logos')).filter((partner) => String(partner.name || '').trim());
+        if (!partners.length) return;
+        section.querySelector('[data-partner-logos]').innerHTML = partners.map((partner) => {
+            const name = escapeHtml(String(partner.name).trim());
+            const inner = partner.logo
+                ? `<img src="${escapeHtml(partner.logo)}" alt="${name}" loading="lazy"><span class="partner-name">${name}</span>`
+                : `<span class="partner-name partner-name--only">${name}</span>`;
+            return /^https?:\/\//i.test(partner.link || '')
+                ? `<li><a class="partner-logo" href="${escapeHtml(partner.link)}" target="_blank" rel="noopener">${inner}</a></li>`
+                : `<li><div class="partner-logo">${inner}</div></li>`;
+        }).join('');
+        section.hidden = false;
+        observeReveal(section);
+    } catch (error) {
+        console.error(error);
+    }
+}
+
 /* ---------- Questions and answers (Пространство за родители) ---------- */
 async function loadFaq() {
     const section = document.querySelector('[data-faq-section]');
@@ -1361,6 +1384,7 @@ document.addEventListener('DOMContentLoaded', () => {
     loadReviews();
     loadArticles();
     loadFaq();
+    loadPartnerLogos();
     enableEventLinks();
     loadEvents();
     loadTeam();

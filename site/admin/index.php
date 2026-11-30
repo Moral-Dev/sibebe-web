@@ -443,6 +443,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('Статията е изтрита.');
                 go('articles');
 
+            case 'save_partner_logo':
+                ensure_partner_logos_table();
+                $name = clean($_POST['name'] ?? '', 160);
+                $link = clean($_POST['link'] ?? '', 500);
+                $type = isset(PARTNER_TYPES[$_POST['type'] ?? '']) ? $_POST['type'] : '';
+                $visible = isset($_POST['visible']) ? 1 : 0;
+                if ($name === '') {
+                    throw new RuntimeException('Въведете името на партньора.');
+                }
+                if ($link !== '' && !preg_match('#^https?://#i', $link)) {
+                    $link = 'https://' . ltrim($link, '/');
+                }
+                $logo = !empty($_FILES['logo']['name']) ? save_upload($_FILES['logo'], 600) : null;
+                if ($id) {
+                    $stmt = $pdo->prepare("SELECT logo FROM partner_logos WHERE id = ?");
+                    $stmt->execute([$id]);
+                    $old = $stmt->fetchColumn() ?: null;
+                    if ($logo || isset($_POST['remove_logo'])) {
+                        delete_upload($old);
+                        $pdo->prepare("UPDATE partner_logos SET logo = ? WHERE id = ?")->execute([$logo, $id]);
+                    }
+                    $pdo->prepare("UPDATE partner_logos SET name = ?, link = ?, type = ?, visible = ? WHERE id = ?")->execute([$name, $link ?: null, $type, $visible, $id]);
+                } else {
+                    $sort = (int) $pdo->query("SELECT COALESCE(MAX(sort), 0) + 1 FROM partner_logos")->fetchColumn();
+                    $pdo->prepare("INSERT INTO partner_logos (name, link, logo, type, sort, visible) VALUES (?, ?, ?, ?, ?, ?)")->execute([$name, $link ?: null, $logo, $type, $sort, $visible]);
+                }
+                flash('Запазено: ' . $name . '.');
+                go('partner_logos');
+            case 'delete_partner_logo':
+                ensure_partner_logos_table();
+                $stmt = $pdo->prepare("SELECT logo FROM partner_logos WHERE id = ?");
+                $stmt->execute([$id]);
+                delete_upload($stmt->fetchColumn() ?: null);
+                $pdo->prepare("DELETE FROM partner_logos WHERE id = ?")->execute([$id]);
+                flash('Партньорът е изтрит.');
+                go('partner_logos');
+            case 'move_partner_logo':
+                ensure_partner_logos_table();
+                $ids = $pdo->query("SELECT id FROM partner_logos ORDER BY sort, id")->fetchAll(PDO::FETCH_COLUMN);
+                $pos = array_search($id, array_map('intval', $ids), true);
+                $to = $pos === false ? false : $pos + (($_POST['dir'] ?? '') === 'up' ? -1 : 1);
+                if ($pos !== false && isset($ids[$to])) {
+                    [$ids[$pos], $ids[$to]] = [$ids[$to], $ids[$pos]];
+                }
+                $stmt = $pdo->prepare("UPDATE partner_logos SET sort = ? WHERE id = ?");
+                foreach ($ids as $i => $rowId) {
+                    $stmt->execute([$i + 1, $rowId]);
+                }
+                go('partner_logos');
+
             case 'save_faq':
                 ensure_faq_table();
                 $question = clean($_POST['question'] ?? '', 300);
@@ -702,18 +752,21 @@ $nav = [
     'images' => ['Снимки в сайта', 'image'],
     'account' => ['Профил и настройки', 'key'],
 ];
-if (!isset($nav[$page])) {
-    $page = 'dashboard';
+// Pages that live under another menu item (Партньори: the requests and the partners shown on the site)
+$subPages = ['partner_logos' => ['partners', 'Нашите партньори']];
+$navKey = isset($subPages[$page]) ? $subPages[$page][0] : $page;
+if (!isset($nav[$navKey])) {
+    $page = $navKey = 'dashboard';
 }
 
-render_head($nav[$page][0]);
+render_head($subPages[$page][1] ?? $nav[$page][0]);
 ?>
 <div class="layout">
     <aside class="sidebar">
         <a class="sidebar-brand" href="?p=dashboard"><img src="../media/logo.webp" alt="" width="44" height="44"><span>Sí bebé<small>Админ панел</small></span></a>
         <nav>
             <?php foreach ($nav as $key => [$label, $ic]): ?>
-                <a href="?p=<?= $key ?>"<?= $key === $page ? ' aria-current="page"' : '' ?>><?= icon($ic) ?><span><?= $label ?></span><?php if (!empty($counts[$key])): ?><b class="badge"><?= $counts[$key] ?></b><?php endif; ?></a>
+                <a href="?p=<?= $key ?>"<?= $key === $navKey ? ' aria-current="page"' : '' ?>><?= icon($ic) ?><span><?= $label ?></span><?php if (!empty($counts[$key])): ?><b class="badge"><?= $counts[$key] ?></b><?php endif; ?></a>
             <?php endforeach; ?>
         </nav>
         <div class="sidebar-foot">
@@ -735,6 +788,7 @@ render_head($nav[$page][0]);
             case 'events': page_events($pdo); break;
             case 'articles': page_articles($pdo); break;
             case 'faq': page_faq($pdo); break;
+            case 'partner_logos': page_partner_logos($pdo); break;
             case 'routine': page_routine($pdo); break;
             case 'team': page_team($pdo); break;
             case 'images': page_images(); break;
@@ -795,6 +849,9 @@ function page_entries(PDO $pdo, string $table): void
     $where = $view === 'all' ? '' : "WHERE status = " . $pdo->quote($view);
     $rows = $pdo->query("SELECT * FROM {$table} {$where} ORDER BY created_at DESC")->fetchAll();
     $title = $table === 'bookings' ? 'Записвания за час' : 'Заявки за партньорство';
+    if ($table === 'partners') {
+        partner_switch('partners');
+    }
     ?>
     <header class="page-head">
         <h1><?= $title ?></h1>
@@ -835,6 +892,7 @@ function page_entries(PDO $pdo, string $table): void
                         <?php if ($r['status'] === 'new'): ?><input type="hidden" name="status" value="handled"><button class="btn btn--small" type="submit">Маркирай като обработена</button>
                         <?php else: ?><input type="hidden" name="status" value="new"><button class="btn btn--small btn--ghost" type="submit">Върни като нова</button><?php endif; ?>
                     </form>
+                    <?php if ($table === 'partners'): ?><a class="btn btn--small btn--ghost" href="?p=partner_logos&amp;name=<?= urlencode($r['company']) ?>">Добави в „Нашите партньори“</a><?php endif; ?>
                     <form method="post" data-confirm="Да изтрия ли заявката?"><?= csrf_field() ?><input type="hidden" name="action" value="delete_entry"><input type="hidden" name="table" value="<?= $table ?>"><input type="hidden" name="id" value="<?= $r['id'] ?>"><input type="hidden" name="view" value="<?= $view ?>">
                         <button class="btn btn--small btn--danger" type="submit">Изтрий</button>
                     </form>
@@ -1161,6 +1219,72 @@ function page_articles(PDO $pdo): void
             </article>
         <?php endforeach; ?>
     </div>
+    <?php
+}
+
+function partner_switch(string $current): void
+{
+    ?>
+    <nav class="section-switch" aria-label="Партньори">
+        <a href="?p=partners"<?= $current === 'partners' ? ' aria-current="page"' : '' ?>>Заявки за партньорство</a>
+        <a href="?p=partner_logos"<?= $current === 'partner_logos' ? ' aria-current="page"' : '' ?>>Нашите партньори (на сайта)</a>
+    </nav>
+    <?php
+}
+
+function page_partner_logos(PDO $pdo): void
+{
+    ensure_partner_logos_table();
+    $edit = null;
+    if (!empty($_GET['edit'])) {
+        $stmt = $pdo->prepare("SELECT * FROM partner_logos WHERE id = ?");
+        $stmt->execute([(int) $_GET['edit']]);
+        $edit = $stmt->fetch() ?: null;
+    }
+    $rows = $pdo->query("SELECT * FROM partner_logos ORDER BY sort, id")->fetchAll();
+    $prefill = $edit ? null : clean($_GET['name'] ?? '', 160); // "Добави на сайта" from a partnership request
+    partner_switch('partner_logos');
+    ?>
+    <header class="page-head"><h1>Нашите партньори</h1></header>
+    <p class="muted">Партньорите се показват на страница „Партньори“ с логото си, в реда от списъка. Натискането на логото отваря сайта им.</p>
+    <section class="panel">
+        <h2><?= $edit ? 'Редакция: ' . h($edit['name']) : 'Нов партньор' ?></h2>
+        <form method="post" enctype="multipart/form-data" class="form-grid">
+            <?= csrf_field() ?><input type="hidden" name="action" value="save_partner_logo"><input type="hidden" name="id" value="<?= $edit['id'] ?? '' ?>">
+            <label>Име<input name="name" value="<?= h($edit['name'] ?? $prefill ?? '') ?>" maxlength="160" required placeholder="напр. Медицински център Здраве"></label>
+            <label>Тип<select name="type"><option value="">– без тип –</option><?php foreach (PARTNER_TYPES as $k => $label): ?><option value="<?= $k ?>"<?= ($edit['type'] ?? '') === $k ? ' selected' : '' ?>><?= $label ?></option><?php endforeach; ?></select></label>
+            <label>Линк към сайта им<input name="link" value="<?= h($edit['link'] ?? '') ?>" placeholder="https://"></label>
+            <label>Лого или снимка<?= $edit && $edit['logo'] ? ' (оставете празно, за да запазите сегашното)' : '' ?><input type="file" name="logo" accept="image/jpeg,image/png,image/webp"><small class="muted">Най-добре PNG с прозрачен фон.</small></label>
+            <div class="team-form-side">
+                <?php if ($edit && $edit['logo']): ?>
+                    <div class="logo-current"><img src="../<?= h($edit['logo']) ?>" alt=""><label class="check"><input type="checkbox" name="remove_logo"> Махни логото</label></div>
+                <?php endif; ?>
+                <label class="check"><input type="checkbox" name="visible"<?= ($edit['visible'] ?? 1) ? ' checked' : '' ?>> Показвай на сайта</label>
+            </div>
+            <div class="form-actions span-2"><button class="btn" type="submit"><?= $edit ? 'Запази' : 'Добави' ?></button><?php if ($edit): ?><a class="btn btn--ghost" href="?p=partner_logos">Откажи</a><?php endif; ?></div>
+        </form>
+    </section>
+    <?php if ($rows): ?>
+        <div class="panel faq-list">
+            <?php foreach ($rows as $i => $r): ?>
+                <div class="faq-row logo-row<?= $r['visible'] ? '' : ' card--muted' ?>">
+                    <div class="logo-thumb"><?php if ($r['logo']): ?><img src="../<?= h($r['logo']) ?>" alt=""><?php else: ?><span><?= h(mb_strtoupper(mb_substr($r['name'], 0, 1))) ?></span><?php endif; ?></div>
+                    <div>
+                        <h3><?= h($r['name']) ?><?php if (isset(PARTNER_TYPES[$r['type']])): ?> <span class="pill"><?= PARTNER_TYPES[$r['type']] ?></span><?php endif; ?><?= $r['visible'] ? '' : ' <span class="pill">скрит</span>' ?></h3>
+                        <?php if ($r['link']): ?><p class="small"><a href="<?= h($r['link']) ?>" target="_blank" rel="noopener"><?= h(parse_url($r['link'], PHP_URL_HOST) ?: $r['link']) ?> ↗</a></p><?php else: ?><p class="muted small">без линк</p><?php endif; ?>
+                    </div>
+                    <div class="card-actions">
+                        <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="move_partner_logo"><input type="hidden" name="dir" value="up"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn--small btn--ghost" type="submit" title="По-напред"<?= $i === 0 ? ' disabled' : '' ?>>↑</button></form>
+                        <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="move_partner_logo"><input type="hidden" name="dir" value="down"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn--small btn--ghost" type="submit" title="По-назад"<?= $i === count($rows) - 1 ? ' disabled' : '' ?>>↓</button></form>
+                        <a class="btn btn--small btn--ghost" href="?p=partner_logos&amp;edit=<?= $r['id'] ?>">Редактирай</a>
+                        <form method="post" data-confirm="Да изтрия ли <?= h($r['name']) ?>?"><?= csrf_field() ?><input type="hidden" name="action" value="delete_partner_logo"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn--small btn--danger" type="submit">Изтрий</button></form>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    <?php else: ?>
+        <p class="muted">Все още няма партньори. Докато няма, секцията не се показва на сайта.</p>
+    <?php endif; ?>
     <?php
 }
 

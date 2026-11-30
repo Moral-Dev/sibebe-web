@@ -862,6 +862,13 @@ def build_partners():
             </div>
         </section>
 
+        <section class="section section--mist" id="our-partners" data-partner-logos-section hidden>
+            <div class="container">
+                <div class="section-head"><h2>Нашите партньори</h2></div>
+                <ul class="partner-logos" data-partner-logos></ul>
+            </div>
+        </section>
+
         <section class="section section--peach form-band">
             <div class="container">
                 <div class="section-head">
