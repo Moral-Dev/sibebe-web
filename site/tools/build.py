@@ -176,7 +176,7 @@ def footer():
         <span class="footer-stars" aria-hidden="true"></span>
         <div class="container footer-grid">
             <div class="footer-brand">
-                <a class="footer-logo" href="index.html" aria-label="Sí bebé, начало"><img src="assets/img/logo-footer.webp" alt="Sí bebé" width="104" height="104" loading="lazy"></a>
+                <a class="footer-logo" href="index.html" aria-label="Sí bebé, начало"><img src="media/logo.webp" alt="Sí bebé" width="104" height="104" loading="lazy"></a>
                 <p>Център за ранна грижа и развитие</p>
                 <div class="footer-socials">
                     <a href="{FACEBOOK}" target="_blank" rel="noopener" aria-label="Facebook">{svg('facebook', 20, 1.8)}</a>
