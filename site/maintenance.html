@@ -20,7 +20,7 @@
             font-feature-settings: "locl" 0; text-align: center;
         }
         main { position: relative; z-index: 1; max-width: 560px; animation: rise .9s var(--ease) both; }
-        .logo { display: block; width: 104px; height: 104px; margin: 0 auto 28px; border-radius: 50%; object-fit: contain; box-shadow: 0 22px 44px -22px rgba(44, 16, 78, .4); animation: float 6s ease-in-out infinite; }
+        .logo { display: block; width: 156px; height: 156px; margin: 0 auto 28px; border-radius: 50%; object-fit: contain; box-shadow: 0 22px 44px -22px rgba(44, 16, 78, .4); animation: float 6s ease-in-out infinite; }
         h1 { margin: 0 0 16px; color: var(--ink); font: 800 clamp(1.9rem, 6vw, 2.8rem)/1.15 Nunito, system-ui, sans-serif; letter-spacing: -.01em; }
         p { margin: 0 0 12px; font-size: 1.08rem; }
         .btn {
@@ -32,13 +32,14 @@
         .btn:focus-visible { outline: 3px solid var(--plum); outline-offset: 3px; }
         .btn svg { width: 20px; height: 20px; }
         .deco { position: fixed; z-index: 0; pointer-events: none; animation: float 8s ease-in-out infinite; }
-        .deco--1 { top: 12%; left: 12%; width: 42px; color: var(--butter-500); }
-        .deco--2 { bottom: 14%; right: 12%; width: 60px; color: var(--peach-500); animation-delay: -3s; }
-        .deco--3 { top: 18%; right: 16%; width: 30px; color: var(--mint-500); animation-delay: -5s; }
-        .deco--4 { bottom: 20%; left: 16%; width: 36px; color: var(--lav-500); animation-delay: -2s; }
+        .deco--1 { top: 12%; left: 12%; width: 95px; color: var(--butter-500); }
+        .deco--2 { bottom: 14%; right: 12%; width: 135px; color: var(--peach-500); animation-delay: -3s; }
+        .deco--3 { top: 18%; right: 16%; width: 68px; color: var(--mint-500); animation-delay: -5s; }
+        .deco--4 { bottom: 20%; left: 16%; width: 81px; color: var(--lav-500); animation-delay: -2s; }
         @keyframes float { 50% { transform: translateY(-12px) rotate(6deg); } }
         @keyframes rise { from { opacity: 0; transform: translateY(24px); } }
-        @media (max-width: 600px) { .deco--3, .deco--4 { display: none; } .deco--1 { top: 6%; left: 6%; } .deco--2 { bottom: 5%; right: 6%; } }
+        @media (max-width: 600px) { .deco--1 { top: 6%; left: 6%; } .deco--2 { bottom: 3%; right: 6%; width: 100px; } .deco--3 { top: 7%; right: 8%; width: 52px; } .deco--4 { bottom: 5%; left: 8%; width: 58px; } }
+        @media (max-width: 600px) and (max-height: 740px) { .deco--1 { width: 60px; top: 3%; left: 4%; } .deco--2 { width: 64px; bottom: 2%; right: 4%; } .deco--3 { width: 40px; top: 3%; right: 5%; } .deco--4 { width: 44px; bottom: 2%; left: 5%; } }
         @media (prefers-reduced-motion: reduce) { main, .logo, .deco { animation: none; } }
     </style>
 </head>
@@ -48,7 +49,7 @@
     <svg class="deco deco--3" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8.5-5.3-8.5-11.6A4.7 4.7 0 0 1 12 6.6a4.7 4.7 0 0 1 8.5 2.8C20.5 15.7 12 21 12 21z" fill="currentColor"/></svg>
     <svg class="deco deco--4" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.6A9 9 0 0 1 9.4 3.5a9 9 0 1 0 11.1 11.1z" fill="currentColor"/></svg>
     <main>
-        <img class="logo" src="/media/logo.webp" alt="Sí bebé" width="104" height="104">
+        <img class="logo" src="/media/logo.webp" alt="Sí bebé" width="156" height="156">
         <h1>Сайтът ни е в процес на обновяване</h1>
         <p>В момента работим по създаването на нашия уебсайт.</p>
         <p>Очаквайте ни съвсем скоро. Благодарим ви за търпението!</p>

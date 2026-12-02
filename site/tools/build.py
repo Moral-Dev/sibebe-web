@@ -176,7 +176,7 @@ def footer():
         <span class="footer-stars" aria-hidden="true"></span>
         <div class="container footer-grid">
             <div class="footer-brand">
-                <a class="footer-logo" href="index.html" aria-label="Sí bebé, начало"><img src="media/logo.webp" alt="Sí bebé" width="72" height="72" loading="lazy"></a>
+                <a class="footer-logo" href="index.html" aria-label="Sí bebé, начало"><img src="assets/img/logo-footer.webp" alt="Sí bebé" width="104" height="104" loading="lazy"></a>
                 <p>Център за ранна грижа и развитие</p>
                 <div class="footer-socials">
                     <a href="{FACEBOOK}" target="_blank" rel="noopener" aria-label="Facebook">{svg('facebook', 20, 1.8)}</a>
@@ -401,8 +401,8 @@ def build_home():
     body = f'''        <section class="hero">
             {deco('moon', 'top:12%;left:2%;--s:40px;--c:var(--butter-500);--dur:7s', 0.2)}
             {deco('cloud', 'top:7%;left:40%;--s:110px;--c:#fff;--dur:12s', 0.1)}
-            {deco('heart', 'bottom:18%;left:38%;--s:28px;--c:var(--peach-500);--dur:6s', 0.25)}
-            {deco('ring', 'bottom:10%;left:6%;--s:52px;--c:var(--mint-500);--dur:9s', 0.15)}
+            {deco('heart', 'bottom:22%;left:43%;--s:28px;--c:var(--peach-500);--dur:6s', 0.25)}
+            {deco('ring', 'bottom:5%;left:2%;--s:52px;--c:var(--mint-500);--dur:9s', 0.15)}
             <div class="container">
                 <div class="hero-text">
                     <h1><span class="brand-word"><span class="brand-script">Sí bebé</span> -<svg class="brand-squiggle" viewBox="0 0 200 16" preserveAspectRatio="none" aria-hidden="true"><path d="M3 10c18-8 30-8 48 0s30 8 48 0 30-8 48 0 30 8 48 0"/></svg></span> всяко начало е изпълнено с обич и открития.</h1>

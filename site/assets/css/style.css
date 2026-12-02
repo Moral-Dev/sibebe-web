@@ -130,6 +130,8 @@ strong { color: var(--ink); font-weight: 600; }
     translate: 0 var(--py, 0px);
 }
 .deco svg { width: 100%; height: auto; overflow: visible; }
+/* On larger screens symbols (stars, moons, hearts, rings) are drawn 50% larger than their --s; clouds and squiggles keep --s */
+@media (min-width: 901px) { .deco--star, .deco--stars, .deco--moon, .deco--heart, .deco--ring { width: calc(var(--s, 40px) * 1.5); } }
 .deco--cloud { filter: drop-shadow(0 10px 16px rgba(44, 16, 78, .06)); }
 .deco--squiggle { opacity: .7; }
 /* Little star cluster: each star twinkles on its own beat */
@@ -900,7 +902,7 @@ mark {
 .footer-grid { display: grid; grid-template-columns: 1.3fr 1fr 1.2fr 1fr; gap: 44px; z-index: 1; }
 .footer-logo { display: inline-block; padding: 8px; border-radius: 50%; background: var(--white); margin-bottom: 16px; transition: transform .6s var(--spring); }
 .footer-logo:hover { transform: rotate(-10deg) scale(1.05); }
-.footer-logo img { width: 72px; height: 72px; }
+.footer-logo img { width: 104px; height: 104px; }
 .footer-brand p { margin-bottom: 20px; max-width: 240px; }
 .site-footer h3 { color: var(--white); font-size: 1.02rem; margin: 0 0 8px; }
 .site-footer h3:not(:first-child) { margin-top: 22px; }
