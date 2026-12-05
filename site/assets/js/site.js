@@ -445,6 +445,15 @@ async function loadEvents() {
             const description = String(event.description || '').trim();
             const image = event.image || '';
             const link = event.link ? `<a href="${escapeHtml(event.link)}" target="_blank" rel="noopener">Виж повече</a>` : '';
+            let signup = '';
+            if (event.signup && signupDialog()) {
+                const full = event.left === 0;
+                const left = Number.isInteger(event.left) && event.left > 0 && event.left <= 5
+                    ? `<span class="event-left">${event.left === 1 ? 'Остава 1 място' : `Остават ${event.left} места`}</span>` : '';
+                signup = full
+                    ? '<div class="event-signup-row"><button type="button" class="btn btn--small" disabled>Няма свободни места</button></div>'
+                    : `<div class="event-signup-row"><button type="button" class="btn btn--small" data-signup="${Number(event.id)}" data-title="${escapeHtml(title)}" data-date="${escapeHtml(formatDate(date))}" data-left="${event.left ?? ''}">Запиши се</button>${left}</div>`;
+            }
             const html = `
                 <article class="event">
                     <div class="event-media${image ? '' : ' is-missing'}">
@@ -455,6 +464,7 @@ async function loadEvents() {
                         <h3>${escapeHtml(title)}</h3>
                         <p>${escapeHtml(description)}</p>
                         ${link}
+                        ${signup}
                     </div>
                 </article>`;
             (event.past ? past : upcoming).push(html);
@@ -530,6 +540,51 @@ function jumpTo(target) {
 }
 
 /* Links to the events on the home page work only while there are events to show */
+/* "Запиши се" on an upcoming event opens the sign-up window (built into the home page) */
+let signupReady = false;
+
+function signupDialog() {
+    const dialog = document.querySelector('[data-event-signup]');
+    if (!dialog || typeof HTMLDialogElement !== 'function') return null;
+    if (!signupReady) {
+        signupReady = true;
+        const close = () => dialog.close();
+        const closeButton = dialog.querySelector('.policy-close');
+        closeButton.innerHTML = ICONS.close;
+        closeButton.addEventListener('click', close);
+        dialog.addEventListener('click', (event) => {
+            if (event.target === dialog) close();
+            if (event.target.closest('.form-success .btn')) close(); // "Добре" after a sign-up
+        });
+        dialog.addEventListener('close', () => {
+            document.body.classList.remove('no-scroll');
+            dialog.querySelector('.form-success')?.remove();
+        });
+        dialog.querySelector('form').addEventListener('form:sent', () => loadEvents()); // fresh free places
+        document.addEventListener('click', (event) => {
+            const button = event.target.closest('[data-signup]');
+            if (!button) return;
+            const form = dialog.querySelector('form');
+            form.elements.event_id.value = button.dataset.signup;
+            dialog.querySelector('[data-es-name]').textContent = button.dataset.title;
+            dialog.querySelector('[data-es-date]').textContent = button.dataset.date;
+            // No more children than there are places left
+            const left = parseInt(button.dataset.left, 10);
+            const select = form.elements.children;
+            Array.from(select.options).forEach((option) => { option.disabled = Number.isInteger(left) && Number(option.value) > left; });
+            if (select.selectedOptions[0]?.disabled) select.value = '1';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            form.querySelector('.form-status')?.setAttribute('hidden', '');
+            dialog.showModal();
+            document.body.classList.add('no-scroll');
+            const body = dialog.querySelector('.policy-body');
+            body.scrollTop = 0;
+            form.querySelector('input:not([type="hidden"]):not([tabindex="-1"])')?.focus({ preventScroll: true });
+        });
+    }
+    return dialog;
+}
+
 async function enableEventLinks() {
     const links = document.querySelectorAll('[data-needs-events]');
     if (!links.length) return;
@@ -756,10 +811,14 @@ function enhanceSelect(select) {
         const selected = select.selectedOptions[0];
         valueEl.textContent = selected ? selected.textContent : '';
         wrapper.classList.toggle('is-placeholder', !select.value);
-        items.forEach((li) => li.setAttribute('aria-selected', String(li.dataset.value === select.value)));
+        items.forEach((li, i) => {
+            li.setAttribute('aria-selected', String(li.dataset.value === select.value));
+            li.hidden = options[i].disabled; // e.g. more children than places left
+        });
     };
     const setActive = (i) => {
-        active = Math.max(0, Math.min(items.length - 1, i));
+        const shown = items.filter((li) => !li.hidden).length || items.length;
+        active = Math.max(0, Math.min(shown - 1, i));
         items.forEach((li, j) => li.classList.toggle('is-active', j === active));
         list.setAttribute('aria-activedescendant', items[active].id);
     };
@@ -802,6 +861,7 @@ function enhanceSelect(select) {
         li.addEventListener('mousemove', () => { if (active !== i) setActive(i); });
     });
     select.form?.addEventListener('reset', () => setTimeout(render));
+    select.addEventListener('change', render);
     render();
 }
 
@@ -906,9 +966,12 @@ function initForm(form) {
                 });
                 throw new Error(result.error || `Submit failed: ${response.status}`);
             }
+            const eventId = form.elements.event_id?.value;
             form.reset();
+            if (form.elements.event_id) form.elements.event_id.value = eventId;
             form.querySelector('.form-status')?.setAttribute('hidden', '');
-            showFormSuccess(form, 'Благодарим Ви! Ще се свържем с Вас скоро.');
+            showFormSuccess(form, form.dataset.form === 'event' ? 'Благодарим Ви! Записахме Ви за събитието. Ще се свържем с Вас при нужда.' : 'Благодарим Ви! Ще се свържем с Вас скоро.');
+            form.dispatchEvent(new CustomEvent('form:sent'));
         } catch (error) {
             console.error(error);
             const known = /[А-Яа-я]/.test(error.message) ? error.message : 'Възникна грешка. Моля, опитайте отново или ни се обадете.';

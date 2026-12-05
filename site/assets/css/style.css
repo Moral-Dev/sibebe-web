@@ -739,6 +739,18 @@ mark {
 .event-body { padding: 26px 28px 30px; }
 .event-date { display: inline-block; margin-bottom: 12px; padding: 4px 14px; border-radius: 999px; background: var(--peach); color: #C0532E; font-family: var(--font-head); font-weight: 800; font-size: .88rem; }
 .event-body a { font-family: var(--font-head); font-weight: 800; }
+/* Sign-up for an upcoming event */
+.event-signup-row { display: flex; flex-wrap: wrap; flex-direction: column; align-items: center; gap: 8px; margin-top: 20px; text-align: center; }
+.event-signup-row .btn { min-height: 46px; padding: 0 24px; }
+.event-signup-row .btn:disabled { background: var(--line); border-color: var(--line); color: var(--muted); box-shadow: none; cursor: default; }
+.event-left { color: #C0532E; font-family: var(--font-head); font-weight: 800; font-size: .9rem; }
+@media (min-width: 641px) { .event-signup { width: min(620px, calc(100% - 32px)); } }
+.event-signup .policy-head { align-items: flex-start; }
+.event-signup .event-date { margin-bottom: 8px; }
+.event-signup .policy-head h2 { font-size: 1.4rem; }
+.event-signup-name { margin: 4px 0 0; color: var(--plum); font-family: var(--font-head); font-weight: 800; }
+.event-signup .policy-body { position: relative; padding-top: 20px; padding-bottom: 26px; }
+.event-signup .form { gap: 18px; }
 .placeholder { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--plum); font-size: .92rem; background: linear-gradient(135deg, var(--lavender), var(--peach)); }
 .placeholder svg { width: 40px; height: 40px; }
 
@@ -823,6 +835,15 @@ mark {
     font: inherit; color: var(--ink);
     transition: border-color .25s, box-shadow .25s, background-color .25s;
 }
+/* Free-text field (the note in the event sign-up) */
+.form textarea {
+    width: 100%; min-height: 96px; padding: 14px 18px; resize: vertical;
+    border: 2px solid var(--line); border-radius: 16px; background: var(--white);
+    font: inherit; color: var(--ink); transition: border-color .25s, box-shadow .25s;
+}
+.form textarea::placeholder { color: var(--muted); }
+.form textarea:hover { border-color: var(--lav-500); }
+.form textarea:focus { outline: none; border-color: var(--plum); box-shadow: 0 0 0 5px rgba(91, 62, 150, .14); }
 .form input::placeholder { color: var(--muted); }
 .form input:hover, .select-button:hover { border-color: var(--lav-500); }
 .form input:focus, .select-button:focus-visible, .select.is-open .select-button {

@@ -1,5 +1,5 @@
 <?php
-/* Receives the booking and partner forms and stores them in the database. */
+/* Receives the booking, partner and event sign-up forms and stores them in the database. */
 
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
@@ -89,6 +89,47 @@ try {
             'Телефон' => $data['phone'],
             'Имейл' => $data['email'],
         ];
+    } elseif ($form === 'event') {
+        ensure_event_signups();
+        $stmt = db()->prepare("SELECT id, title, event_date, signup, capacity FROM events WHERE id = ?");
+        $stmt->execute([(int) ($_POST['event_id'] ?? 0)]);
+        $event = $stmt->fetch();
+        if (!$event || (int) $event['signup'] !== 1 || new DateTimeImmutable($event['event_date']) < new DateTimeImmutable()) {
+            json_out(['ok' => false, 'error' => 'Записването за това събитие вече е затворено.'], 409);
+        }
+        $children = (int) ($_POST['children'] ?? 0);
+        $data = [
+            'event_id' => (int) $event['id'],
+            'parent_first_name' => $required('parent_first_name'),
+            'parent_last_name' => $required('parent_last_name'),
+            'email' => $email,
+            'phone' => $required('phone', 40),
+            'children' => $children,
+            'note' => clean_text($_POST['note'] ?? '', 1000),
+        ];
+        if ($children < 1 || $children > EVENT_MAX_CHILDREN) {
+            $errors[] = 'children';
+        }
+        if (!$errors && $event['capacity'] !== null) {
+            $left = (int) $event['capacity'] - (event_signup_counts()[(int) $event['id']] ?? 0);
+            if ($left <= 0) {
+                json_out(['ok' => false, 'error' => 'Няма свободни места за това събитие.'], 409);
+            }
+            if ($children > $left) {
+                json_out(['ok' => false, 'error' => $left === 1 ? 'Остана само 1 свободно място.' : "Останаха само {$left} свободни места.", 'fields' => ['children']], 409);
+            }
+        }
+        $table = 'event_signups';
+        $when = (new DateTimeImmutable($event['event_date']))->format('d.m.Y H:i');
+        $subject = 'Ново записване за „' . $event['title'] . '“ – ' . $data['parent_first_name'] . ' ' . $data['parent_last_name'];
+        $lines = [
+            'Събитие' => $event['title'] . ' (' . $when . ')',
+            'Родител' => $data['parent_first_name'] . ' ' . $data['parent_last_name'],
+            'Телефон' => $data['phone'],
+            'Имейл' => $data['email'],
+            'Брой деца' => (string) $children,
+            'Бележка' => $data['note'] !== '' ? $data['note'] : '–',
+        ];
     } else {
         json_out(['ok' => false, 'error' => 'Unknown form'], 400);
     }
@@ -120,7 +161,14 @@ function notify(string $subject, array $lines, string $replyTo, string $table, i
         $body .= $label . ': ' . str_replace(["\r", "\n"], ' ', $value) . "\n";
     }
     // Straight to this request in the admin panel (after logging in, if needed)
-    $body .= "\nОтвори заявката: https://{$host}/admin/?p={$table}&entry={$id}\n";
-    $body .= "Всички заявки: https://{$host}/admin/?p={$table}\n";
+    if ($table === 'event_signups') {
+        $stmt = db()->prepare("SELECT event_id FROM event_signups WHERE id = ?");
+        $stmt->execute([$id]);
+        $body .= "\nОтвори записването: https://{$host}/admin/?p=event_signups&entry={$id}\n";
+        $body .= "Всички записани за събитието: https://{$host}/admin/?p=event_signups&event=" . (int) $stmt->fetchColumn() . "\n";
+    } else {
+        $body .= "\nОтвори заявката: https://{$host}/admin/?p={$table}&entry={$id}\n";
+        $body .= "Всички заявки: https://{$host}/admin/?p={$table}\n";
+    }
     send_notification(str_replace(["\r", "\n"], ' ', $subject), $body, $replyTo);
 }

@@ -483,6 +483,7 @@ def build_home():
                 </div>
             </div>
         </section>
+{event_signup_dialog()}
 
 {cta_band()}'''
     return page('index', 'Sí bebé - всяко начало е изпълнено с обич и открития',
@@ -837,6 +838,50 @@ def form_field(label, inner, fid):
                             <label for="{fid}">{label} <span>*</span></label>
 {inner}
                         </div>'''
+
+
+def event_signup_dialog():
+    """Window with the sign-up form, opened by the "Запиши се" button on an upcoming event."""
+    fields = '\n'.join([
+        form_field('Име на родител', '''                            <div class="field-row">
+                                <input id="es-parent" type="text" name="parent_first_name" placeholder="Име" autocomplete="given-name" required>
+                                <input type="text" name="parent_last_name" placeholder="Фамилия" aria-label="Фамилия на родителя" autocomplete="family-name" required>
+                            </div>''', 'es-parent'),
+        form_field('Имейл', '                            <input id="es-email" type="email" name="email" placeholder="Имейл" autocomplete="email" required>', 'es-email'),
+        form_field('Телефон', '                            <input id="es-phone" type="tel" name="phone" placeholder="+359" autocomplete="tel" required>', 'es-phone'),
+        form_field('Брой деца', '''                            <select id="es-children" name="children" required>
+                                <option value="1">1</option>
+                                <option value="2">2</option>
+                                <option value="3">3</option>
+                                <option value="4">4</option>
+                                <option value="5">5</option>
+                            </select>''', 'es-children'),
+    ])
+    return f'''        <dialog class="policy-dialog event-signup" data-event-signup aria-labelledby="es-title">
+            <div class="policy-head">
+                <div>
+                    <span class="event-date" data-es-date></span>
+                    <h2 id="es-title">Записване за събитие</h2>
+                    <p class="event-signup-name" data-es-name></p>
+                </div>
+                <button type="button" class="policy-close" aria-label="Затвори"></button>
+            </div>
+            <div class="policy-body">
+                <form class="form" data-form="event" novalidate>
+                    <div class="hp" aria-hidden="true"><label>Уебсайт <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+                    <input type="hidden" name="event_id" value="">
+{fields}
+                    <div class="field">
+                        <label for="es-note">Бележка</label>
+                        <textarea id="es-note" name="note" rows="3" maxlength="1000" placeholder="Възраст на детето, въпроси или друго, което е добре да знаем"></textarea>
+                    </div>
+                    <div class="field field--consent">
+                        <label class="consent"><input type="checkbox" name="privacy_ack" value="Да" required> <span>Запознат/а съм с <a href="privacy.html" target="_blank" data-privacy-dialog>Политиката за поверителност</a>.</span></label>
+                    </div>
+                    <button type="submit" class="btn">Запиши се</button>
+                </form>
+            </div>
+        </dialog>'''
 
 
 def build_partners():

@@ -46,6 +46,13 @@ function go(string $page, array $query = [], string $anchor = ''): void
     header('Location: ?' . http_build_query(['p' => $page] + $query) . ($anchor !== '' ? '#' . $anchor : ''));
     exit;
 }
+/* Filters of the event sign-ups list, kept after an action on it */
+function signup_filters(): array
+{
+    $view = (string) ($_POST['view'] ?? $_GET['view'] ?? 'all');
+    $event = (int) ($_POST['event'] ?? $_GET['event'] ?? 0);
+    return array_filter(['view' => isset(SIGNUP_STATUSES[$view]) ? $view : null, 'event' => $event ?: null]);
+}
 function fmt_date(?string $value, bool $time = true): string
 {
     return $value ? date($time ? 'd.m.Y H:i' : 'd.m.Y', strtotime($value)) : '';
@@ -373,6 +380,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 go('gallery', gallery_filter_query());
 
             case 'save_event':
+                ensure_event_signups();
+                $signup = !empty($_POST['signup']) ? 1 : 0;
+                $capacityRaw = trim((string) ($_POST['capacity'] ?? ''));
+                $capacity = $capacityRaw === '' ? null : (int) $capacityRaw;
+                if ($capacity !== null && ($capacity < 1 || $capacity > 1000)) {
+                    throw new RuntimeException('Броят места трябва да е между 1 и 1000, или оставете полето празно.');
+                }
                 $title = clean($_POST['title'] ?? '', 190);
                 $description = clean_text($_POST['description'] ?? '', 3000);
                 $date = DateTimeImmutable::createFromFormat('Y-m-d\TH:i', (string) ($_POST['event_date'] ?? ''));
@@ -394,9 +408,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         delete_upload($stmt->fetchColumn() ?: null);
                         $pdo->prepare("UPDATE events SET image = ? WHERE id = ?")->execute([$image, $id]);
                     }
-                    $pdo->prepare("UPDATE events SET title = ?, description = ?, event_date = ?, link = ? WHERE id = ?")->execute([$title, $description, $date->format('Y-m-d H:i:s'), $link ?: null, $id]);
+                    $pdo->prepare("UPDATE events SET title = ?, description = ?, event_date = ?, link = ?, signup = ?, capacity = ? WHERE id = ?")->execute([$title, $description, $date->format('Y-m-d H:i:s'), $link ?: null, $signup, $capacity, $id]);
                 } else {
-                    $pdo->prepare("INSERT INTO events (title, description, event_date, image, link) VALUES (?, ?, ?, ?, ?)")->execute([$title, $description, $date->format('Y-m-d H:i:s'), $image, $link ?: null]);
+                    $pdo->prepare("INSERT INTO events (title, description, event_date, image, link, signup, capacity) VALUES (?, ?, ?, ?, ?, ?, ?)")->execute([$title, $description, $date->format('Y-m-d H:i:s'), $image, $link ?: null, $signup, $capacity]);
                 }
                 flash('Събитието е запазено.');
                 go('events');
@@ -405,8 +419,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([$id]);
                 delete_upload($stmt->fetchColumn() ?: null);
                 $pdo->prepare("DELETE FROM events WHERE id = ?")->execute([$id]);
+                ensure_event_signups();
+                $pdo->prepare("DELETE FROM event_signups WHERE event_id = ?")->execute([$id]);
                 flash('Събитието е изтрито.');
                 go('events');
+            case 'signup_status':
+                ensure_event_signups();
+                $status = (string) ($_POST['status'] ?? '');
+                if (!isset(SIGNUP_STATUSES[$status])) {
+                    throw new RuntimeException('Непознат статус.');
+                }
+                $pdo->prepare("UPDATE event_signups SET status = ? WHERE id = ?")->execute([$status, $id]);
+                go('event_signups', signup_filters(), 'signup-' . $id);
+            case 'signup_note':
+                ensure_event_signups();
+                $pdo->prepare("UPDATE event_signups SET admin_note = ? WHERE id = ?")->execute([clean($_POST['admin_note'] ?? '', 1000) ?: null, $id]);
+                flash('Бележката е запазена.');
+                go('event_signups', signup_filters(), 'signup-' . $id);
+            case 'delete_signup':
+                ensure_event_signups();
+                $pdo->prepare("DELETE FROM event_signups WHERE id = ?")->execute([$id]);
+                flash('Записването е изтрито.');
+                go('event_signups', signup_filters());
 
             case 'save_article':
                 ensure_articles_table();
@@ -734,7 +768,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 /* ---------- Pages ---------- */
+ensure_event_signups();
 $counts = [
+    'events' => (int) $pdo->query("SELECT COUNT(*) FROM event_signups WHERE status = 'new'")->fetchColumn(),
     'bookings' => (int) $pdo->query("SELECT COUNT(*) FROM bookings WHERE status = 'new'")->fetchColumn(),
     'partners' => (int) $pdo->query("SELECT COUNT(*) FROM partners WHERE status = 'new'")->fetchColumn(),
 ];
@@ -753,7 +789,7 @@ $nav = [
     'account' => ['Профил и настройки', 'key'],
 ];
 // Pages that live under another menu item (Партньори: the requests and the partners shown on the site)
-$subPages = ['partner_logos' => ['partners', 'Нашите партньори']];
+$subPages = ['partner_logos' => ['partners', 'Нашите партньори'], 'event_signups' => ['events', 'Записвания за събития']];
 $navKey = isset($subPages[$page]) ? $subPages[$page][0] : $page;
 if (!isset($nav[$navKey])) {
     $page = $navKey = 'dashboard';
@@ -786,6 +822,7 @@ render_head($subPages[$page][1] ?? $nav[$page][0]);
             case 'reviews': page_reviews($pdo); break;
             case 'gallery': page_gallery($pdo); break;
             case 'events': page_events($pdo); break;
+            case 'event_signups': page_event_signups($pdo); break;
             case 'articles': page_articles($pdo); break;
             case 'faq': page_faq($pdo); break;
             case 'partner_logos': page_partner_logos($pdo); break;
@@ -806,7 +843,7 @@ function page_dashboard(PDO $pdo, array $counts): void
     $stats = [
         ['Нови записвания', $counts['bookings'], 'bookings', 'peach'],
         ['Нови партньори', $counts['partners'], 'partners', 'mint'],
-        ['Снимки в галерията', (int) $pdo->query("SELECT COUNT(*) FROM gallery")->fetchColumn(), 'gallery', 'sky'],
+        ['Нови записвания за събития', $counts['events'], 'event_signups', 'sky'],
         ['Предстоящи събития', (int) $pdo->query("SELECT COUNT(*) FROM events WHERE event_date >= NOW()")->fetchColumn(), 'events', 'butter'],
     ];
     $latest = $pdo->query("SELECT * FROM bookings ORDER BY created_at DESC LIMIT 5")->fetchAll();
@@ -1134,6 +1171,10 @@ function page_team(PDO $pdo): void
 
 function page_events(PDO $pdo): void
 {
+    ensure_event_signups();
+    if (!empty($_GET['signups'])) { // old link form
+        go('event_signups', ['event' => (int) $_GET['signups']]);
+    }
     $edit = null;
     if (!empty($_GET['edit'])) {
         $stmt = $pdo->prepare("SELECT * FROM events WHERE id = ?");
@@ -1141,6 +1182,8 @@ function page_events(PDO $pdo): void
         $edit = $stmt->fetch() ?: null;
     }
     $rows = $pdo->query("SELECT * FROM events ORDER BY event_date DESC")->fetchAll();
+    $counts = event_signup_counts();
+    events_switch('events');
     ?>
     <header class="page-head"><h1>Събития</h1></header>
     <section class="panel">
@@ -1152,24 +1195,133 @@ function page_events(PDO $pdo): void
             <label class="span-2">Описание<textarea name="description" rows="3"><?= h($edit['description'] ?? '') ?></textarea></label>
             <label>Снимка<?= $edit && $edit['image'] ? ' (оставете празно, за да запазите сегашната)' : '' ?><input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
             <label>Линк (по желание)<input type="url" name="link" value="<?= h($edit['link'] ?? '') ?>" placeholder="https://"></label>
+            <label class="check"><input type="checkbox" name="signup" value="1"<?= !empty($edit['signup']) ? ' checked' : '' ?>> Записване онлайн (бутон „Запиши се“ в сайта)</label>
+            <label>Брой места за деца (празно = без ограничение)<input type="number" name="capacity" min="1" max="1000" value="<?= h((string) ($edit['capacity'] ?? '')) ?>" placeholder="напр. 12"></label>
             <div class="form-actions span-2"><button class="btn" type="submit">Запази</button><?php if ($edit): ?><a class="btn btn--ghost" href="?p=events">Откажи</a><?php endif; ?></div>
         </form>
-        <p class="muted small">Събитията с изминала дата се показват автоматично като „Минали събития“.</p>
+        <p class="muted small">Събитията с изминала дата се показват автоматично като „Минали събития“. След датата записването се затваря само.</p>
     </section>
     <div class="cards">
-        <?php foreach ($rows as $r): $past = strtotime($r['event_date']) < time(); ?>
+        <?php foreach ($rows as $r): $past = strtotime($r['event_date']) < time(); $taken = $counts[(int) $r['id']] ?? 0; ?>
             <article class="card">
                 <?php if ($r['image']): ?><img class="card-img" src="../<?= h($r['image']) ?>" alt="" loading="lazy"><?php endif; ?>
                 <p class="muted small"><?= fmt_date($r['event_date']) ?> · <?= $past ? 'минало' : '<strong>предстоящо</strong>' ?></p>
                 <h3><?= h($r['title']) ?></h3>
                 <p><?= nl2br(h($r['description'])) ?></p>
+                <?php if ((int) $r['signup'] === 1 || $taken): ?>
+                    <p class="signup-count"><span class="pill<?= $r['capacity'] !== null && $taken >= (int) $r['capacity'] ? ' pill--new' : '' ?>">Записани деца: <?= $taken ?><?= $r['capacity'] !== null ? ' / ' . (int) $r['capacity'] : '' ?></span><?= (int) $r['signup'] !== 1 ? ' <span class="muted small">записването е изключено</span>' : '' ?></p>
+                <?php endif; ?>
                 <div class="card-actions">
+                    <?php if ((int) $r['signup'] === 1 || $taken): ?><a class="btn btn--small" href="?p=event_signups&amp;event=<?= $r['id'] ?>">Записани</a><?php endif; ?>
                     <a class="btn btn--small btn--ghost" href="?p=events&amp;edit=<?= $r['id'] ?>">Редактирай</a>
-                    <form method="post" data-confirm="Да изтрия ли събитието?"><?= csrf_field() ?><input type="hidden" name="action" value="delete_event"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn--small btn--danger" type="submit">Изтрий</button></form>
+                    <form method="post" data-confirm="Да изтрия ли събитието? Записаните за него също ще бъдат изтрити."><?= csrf_field() ?><input type="hidden" name="action" value="delete_event"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn--small btn--danger" type="submit">Изтрий</button></form>
                 </div>
             </article>
         <?php endforeach; ?>
     </div>
+    <?php
+}
+
+function events_switch(string $current): void
+{
+    global $counts;
+    $new = (int) ($counts['events'] ?? 0);
+    ?>
+    <nav class="section-switch" aria-label="Събития">
+        <a href="?p=events"<?= $current === 'events' ? ' aria-current="page"' : '' ?>>Събития</a>
+        <a href="?p=event_signups"<?= $current === 'event_signups' ? ' aria-current="page"' : '' ?>>Записвания за събития<?= $new ? ' <b class="badge">' . $new . '</b>' : '' ?></a>
+    </nav>
+    <?php
+}
+
+function signup_pill(string $status): string
+{
+    $tone = ['new' => ' pill--new', 'approved' => ' pill--live', 'rejected' => ' pill--off'][$status] ?? '';
+    return '<span class="pill' . $tone . '">' . h(SIGNUP_STATUSES[$status] ?? $status) . '</span>';
+}
+
+/* Event sign-ups as a list to work through: new -> approved / refused */
+function page_event_signups(PDO $pdo): void
+{
+    ensure_event_signups();
+    $target = (int) ($_GET['entry'] ?? 0); // opened from the notification e-mail
+    $filters = $target ? [] : signup_filters();
+    $view = $filters['view'] ?? 'all';
+    $eventId = $filters['event'] ?? 0;
+    $events = $pdo->query("SELECT e.id, e.title, e.event_date, e.capacity, e.signup, COUNT(s.id) AS signups FROM events e LEFT JOIN event_signups s ON s.event_id = e.id GROUP BY e.id, e.title, e.event_date, e.capacity, e.signup HAVING signups > 0 OR e.signup = 1 ORDER BY e.event_date DESC")->fetchAll();
+    $where = [];
+    $args = [];
+    if ($view !== 'all') { $where[] = 's.status = ?'; $args[] = $view; }
+    if ($eventId) { $where[] = 's.event_id = ?'; $args[] = $eventId; }
+    $stmt = $pdo->prepare("SELECT s.*, e.title, e.event_date FROM event_signups s LEFT JOIN events e ON e.id = s.event_id" . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . " ORDER BY s.created_at DESC, s.id DESC");
+    $stmt->execute($args);
+    $rows = $stmt->fetchAll();
+    $taken = event_signup_counts();
+    $current = null;
+    foreach ($events as $e) { if ((int) $e['id'] === $eventId) { $current = $e; } }
+    $query = fn (array $change) => '?' . http_build_query(['p' => 'event_signups'] + array_filter($change + $filters));
+    events_switch('event_signups');
+    ?>
+    <header class="page-head">
+        <h1>Записвания за събития</h1>
+        <?php if ($current): $n = $taken[(int) $current['id']] ?? 0; ?>
+            <p class="muted"><?= h($current['title']) ?> · <?= fmt_date($current['event_date']) ?> · <?= $n ?> <?= $n === 1 ? 'дете' : 'деца' ?><?= $current['capacity'] !== null ? ' от ' . (int) $current['capacity'] . ' места' : '' ?> (без отказаните)</p>
+        <?php endif; ?>
+    </header>
+    <div class="signup-filters">
+        <div class="tabs">
+            <?php foreach (['all' => 'Всички'] + ['new' => 'Нови', 'approved' => 'Одобрени', 'rejected' => 'Отказани'] as $k => $label): ?>
+                <a href="<?= h($query(['view' => $k === 'all' ? null : $k])) ?>"<?= $k === $view ? ' aria-current="page"' : '' ?>><?= $label ?></a>
+            <?php endforeach; ?>
+        </div>
+        <form method="get" class="signup-event-filter">
+            <input type="hidden" name="p" value="event_signups"><?php if ($view !== 'all'): ?><input type="hidden" name="view" value="<?= h($view) ?>"><?php endif; ?>
+            <label>Събитие
+                <select name="event" onchange="this.form.submit()">
+                    <option value="">Всички събития</option>
+                    <?php foreach ($events as $e): ?>
+                        <option value="<?= (int) $e['id'] ?>"<?= (int) $e['id'] === $eventId ? ' selected' : '' ?>><?= h($e['title']) ?> – <?= fmt_date($e['event_date'], false) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <noscript><button class="btn btn--small" type="submit">Покажи</button></noscript>
+        </form>
+    </div>
+    <?php if ($target && !in_array($target, array_map('intval', array_column($rows, 'id')), true)): ?>
+        <div class="notice">Това записване вече не съществува – изтрито е или е по-старо от една година.</div>
+    <?php endif; ?>
+    <?php if (!$rows): ?><p class="panel muted">Няма записвания.</p><?php endif; ?>
+    <div class="entries">
+        <?php foreach ($rows as $r): $kids = (int) $r['children']; ?>
+            <article class="entry<?= $r['status'] === 'new' ? ' entry--new' : '' ?><?= (int) $r['id'] === $target ? ' is-target' : '' ?>" id="signup-<?= (int) $r['id'] ?>">
+                <div class="entry-head">
+                    <div>
+                        <h3><?= h($r['parent_first_name'] . ' ' . $r['parent_last_name']) ?></h3>
+                        <p class="muted"><strong><?= h($r['title'] ?? 'Изтрито събитие') ?></strong><?= $r['event_date'] ? ' · ' . fmt_date($r['event_date']) : '' ?> · <?= $kids ?> <?= $kids === 1 ? 'дете' : 'деца' ?></p>
+                    </div>
+                    <div class="entry-meta"><?= signup_pill($r['status']) ?><span class="muted small"><?= fmt_date($r['created_at']) ?></span></div>
+                </div>
+                <p class="entry-contacts"><a href="tel:<?= h($r['phone']) ?>"><?= h($r['phone']) ?></a><a href="mailto:<?= h($r['email']) ?>"><?= h($r['email']) ?></a></p>
+                <?php if ($r['note'] !== null && $r['note'] !== ''): ?><p class="signup-parent-note"><span class="muted small">Бележка от родителя:</span> <?= nl2br(h($r['note'])) ?></p><?php endif; ?>
+                <form method="post" class="entry-note">
+                    <?= csrf_field() ?><input type="hidden" name="action" value="signup_note"><input type="hidden" name="id" value="<?= $r['id'] ?>"><input type="hidden" name="view" value="<?= h($view) ?>"><input type="hidden" name="event" value="<?= $eventId ?: '' ?>">
+                    <input name="admin_note" value="<?= h($r['admin_note'] ?? '') ?>" placeholder="Ваша бележка (напр. обадих се, платено)">
+                    <button class="btn btn--small btn--ghost" type="submit">Запази</button>
+                </form>
+                <div class="entry-actions">
+                    <?php foreach (['approved' => ['Одобри', ''], 'rejected' => ['Откажи', ' btn--ghost'], 'new' => ['Върни като нова', ' btn--ghost']] as $st => [$label, $cls]): if ($st === $r['status']) continue; ?>
+                        <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="signup_status"><input type="hidden" name="status" value="<?= $st ?>"><input type="hidden" name="id" value="<?= $r['id'] ?>"><input type="hidden" name="view" value="<?= h($view) ?>"><input type="hidden" name="event" value="<?= $eventId ?: '' ?>">
+                            <button class="btn btn--small<?= $cls ?>" type="submit"><?= $label ?></button>
+                        </form>
+                    <?php endforeach; ?>
+                    <form method="post" data-confirm="Да изтрия ли това записване?"><?= csrf_field() ?><input type="hidden" name="action" value="delete_signup"><input type="hidden" name="id" value="<?= $r['id'] ?>"><input type="hidden" name="view" value="<?= h($view) ?>"><input type="hidden" name="event" value="<?= $eventId ?: '' ?>">
+                        <button class="btn btn--small btn--danger" type="submit">Изтрий</button>
+                    </form>
+                </div>
+            </article>
+        <?php endforeach; ?>
+    </div>
+    <p class="muted small">Отказаните записвания не заемат места. Записванията се изтриват автоматично 1 година след последната промяна.</p>
     <?php
 }
 

@@ -229,6 +229,64 @@ function ensure_faq_table(): void
     }
 }
 
+/* Sign-ups for events. Events got two columns for it after the first install:
+   signup (the site shows a "Запиши се" button) and capacity (places for children; NULL = no limit). */
+const EVENT_SIGNUPS_TABLE = "CREATE TABLE IF NOT EXISTS event_signups (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            event_id INT NOT NULL,
+            parent_first_name VARCHAR(100) NOT NULL,
+            parent_last_name VARCHAR(100) NOT NULL,
+            email VARCHAR(190) NOT NULL,
+            phone VARCHAR(40) NOT NULL,
+            children TINYINT NOT NULL DEFAULT 1,
+            note TEXT NULL,
+            status VARCHAR(12) NOT NULL DEFAULT 'new',
+            admin_note VARCHAR(1000) NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX (event_id), INDEX (status), INDEX (updated_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
+const EVENT_MAX_CHILDREN = 5; // per sign-up
+
+function ensure_event_signups(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $pdo = db();
+    $pdo->exec(EVENT_SIGNUPS_TABLE);
+    $columns = $pdo->query("SHOW COLUMNS FROM events")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('signup', $columns, true)) {
+        $pdo->exec("ALTER TABLE events ADD COLUMN signup TINYINT(1) NOT NULL DEFAULT 0");
+    }
+    if (!in_array('capacity', $columns, true)) {
+        $pdo->exec("ALTER TABLE events ADD COLUMN capacity INT NULL");
+    }
+    $columns = $pdo->query("SHOW COLUMNS FROM event_signups")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('status', $columns, true)) {
+        $pdo->exec("ALTER TABLE event_signups ADD COLUMN status VARCHAR(12) NOT NULL DEFAULT 'new', ADD INDEX (status)");
+    }
+    if (!in_array('admin_note', $columns, true)) {
+        $pdo->exec("ALTER TABLE event_signups ADD COLUMN admin_note VARCHAR(1000) NULL");
+    }
+    $done = true;
+}
+
+/* Sign-up states in the admin panel; refused sign-ups free their places */
+const SIGNUP_STATUSES = ['new' => 'Нова', 'approved' => 'Одобрена', 'rejected' => 'Отказана'];
+
+/* Children signed up for each event (refused ones not counted): [event_id => count] */
+function event_signup_counts(): array
+{
+    ensure_event_signups();
+    $counts = [];
+    foreach (db()->query("SELECT event_id, SUM(children) AS n FROM event_signups WHERE status <> 'rejected' GROUP BY event_id") as $row) {
+        $counts[(int) $row['event_id']] = (int) $row['n'];
+    }
+    return $counts;
+}
+
 function schema(): array
 {
     return [
@@ -317,6 +375,8 @@ function purge_old_data(): void
     foreach (['bookings', 'partners'] as $table) {
         $pdo->exec("DELETE FROM {$table} WHERE updated_at < (NOW() - INTERVAL " . RETENTION_DAYS . " DAY)");
     }
+    ensure_event_signups();
+    $pdo->exec("DELETE FROM event_signups WHERE updated_at < (NOW() - INTERVAL " . RETENTION_DAYS . " DAY)");
     $pdo->exec("DELETE FROM hits WHERE created_at < (NOW() - INTERVAL 1 DAY)");
 }
 

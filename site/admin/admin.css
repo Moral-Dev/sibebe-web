@@ -415,3 +415,16 @@ input[type="checkbox"]:indeterminate { border-color: var(--plum); background: va
 .section-switch { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 18px; border-radius: 999px; background: var(--plum-100); flex-wrap: wrap; }
 .section-switch a { padding: 8px 16px; border-radius: 999px; color: var(--plum); text-decoration: none; font-weight: 700; }
 .section-switch a[aria-current="page"] { background: #fff; color: var(--ink); box-shadow: 0 1px 4px rgba(44, 16, 78, .12); }
+
+/* Event sign-ups list */
+.pill--off { background: #F3EEF0; color: #8A6A74; }
+.signup-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 18px; }
+.signup-filters .tabs { margin-bottom: 0; flex-wrap: wrap; }
+.signup-event-filter label { display: flex; align-items: center; gap: 10px; margin: 0; font-weight: 600; }
+.signup-event-filter select { min-width: 0; max-width: 340px; }
+.signup-parent-note { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--cream, #FFF8F2); }
+.section-switch .badge { margin-left: 6px; }
+@media (max-width: 560px) {
+    .signup-event-filter, .signup-event-filter label, .signup-event-filter select { width: 100%; max-width: none; }
+    .signup-event-filter label { flex-direction: column; align-items: stretch; gap: 6px; }
+}

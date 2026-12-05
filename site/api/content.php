@@ -19,16 +19,25 @@ try {
             json_out($pdo->query("SELECT file AS url, alt, category FROM gallery ORDER BY created_at DESC, id DESC")->fetchAll());
 
         case 'events':
-            $rows = $pdo->query("SELECT title, description, event_date, image, link FROM events ORDER BY event_date DESC")->fetchAll();
+            $counts = event_signup_counts();
+            $rows = $pdo->query("SELECT id, title, description, event_date, image, link, signup, capacity FROM events ORDER BY event_date DESC")->fetchAll();
             $now = new DateTimeImmutable();
-            json_out(array_map(fn ($row) => [
-                'title' => $row['title'],
-                'description' => $row['description'],
-                'date' => (new DateTimeImmutable($row['event_date']))->format('c'),
-                'image' => $row['image'],
-                'link' => $row['link'],
-                'past' => new DateTimeImmutable($row['event_date']) < $now,
-            ], $rows));
+            json_out(array_map(function ($row) use ($now, $counts) {
+                $past = new DateTimeImmutable($row['event_date']) < $now;
+                $signup = !$past && (int) $row['signup'] === 1;
+                $left = $signup && $row['capacity'] !== null ? max(0, (int) $row['capacity'] - ($counts[(int) $row['id']] ?? 0)) : null;
+                return [
+                    'id' => (int) $row['id'],
+                    'title' => $row['title'],
+                    'description' => $row['description'],
+                    'date' => (new DateTimeImmutable($row['event_date']))->format('c'),
+                    'image' => $row['image'],
+                    'link' => $row['link'],
+                    'past' => $past,
+                    'signup' => $signup,
+                    'left' => $left, // free places, or null when there is no limit
+                ];
+            }, $rows));
 
         case 'articles':
             ensure_articles_table();
